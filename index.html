@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shape Cropper — Multi-Source Freeform Video Compositor</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0f0f13;color:#e0e0e0;font-family:system-ui,sans-serif;min-height:100vh;overflow-x:hidden}
+.container{max-width:1500px;margin:0 auto;padding:12px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px}
+h1{font-size:1.2rem;color:#c4b5fd;letter-spacing:.5px;margin:0}
+.title-row{display:flex;align-items:center;gap:8px}
+.tools{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.btn{padding:5px 12px;border-radius:6px;border:1px solid #333;background:#1a1a24;color:#ccc;font-size:0.75rem;cursor:pointer;transition:all .15s;white-space:nowrap;font-family:inherit}
+.btn:hover{background:#252533;border-color:#555}
+.btn.active{background:#4c1d95;border-color:#7c3aed;color:#fff}
+.btn.danger{background:#7f1d1d;border-color:#991b1b;color:#fca5a5}
+.btn.success{background:#14532d;border-color:#166534;color:#86efac}
+.upload-btn{background:#1e3a5f;border-color:#1d4ed8;color:#93c5fd}
+input[type="file"]{display:none}
+.main-grid{display:grid;grid-template-columns:2fr 1fr;gap:10px;height:calc(100vh - 85px)}
+.source-panel{background:#1a1a24;border-radius:10px;border:1px solid #2a2a3a;overflow:hidden;display:flex;flex-direction:column}
+.source-area{flex:1;position:relative;background:#000;min-height:300px}
+.source-area canvas,.source-area video,.source-area img{position:absolute;top:0;left:0;width:100%;height:100%}
+.source-area video,.source-area img{object-fit:contain}
+.source-area canvas{object-fit:contain}
+#drawCanvas{z-index:10}
+#shapeCanvas{z-index:5}
+.video-tabs{display:flex;gap:2px;padding:6px 8px 0;background:#12121a;overflow-x:auto;flex-shrink:0}
+.video-tab{padding:5px 10px;border-radius:6px 6px 0 0;background:#1a1a24;border:1px solid #2a2a3a;border-bottom:none;font-size:0.7rem;color:#888;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:4px}
+.video-tab.active{background:#2d1f4e;border-color:#7c3aed;color:#c4b5fd}
+.video-tab .close{font-size:0.7rem;color:#666;margin-left:2px;padding:0 3px}
+.video-tab .close:hover{color:#f66}
+.controls-panel{background:#1a1a24;border-radius:10px;border:1px solid #2a2a3a;display:flex;flex-direction:column;overflow:hidden}
+.panel-header{padding:8px 12px;border-bottom:1px solid #2a2a3a;font-weight:600;font-size:0.8rem;color:#a78bfa;display:flex;justify-content:space-between;align-items:center}
+.regions-list{overflow-y:auto;padding:6px;max-height:250px}
+.region-item{background:#1f1f2e;border:1px solid #2a2a3a;border-radius:6px;padding:6px 8px;margin-bottom:4px;display:flex;align-items:center;gap:6px;cursor:pointer;transition:all .15s}
+.region-item.selected{border-color:#7c3aed;background:#2d1f4e}
+.region-color{width:12px;height:12px;border-radius:3px;flex-shrink:0}
+.region-name{font-size:0.75rem;flex:1;cursor:pointer}
+.region-src{font-size:0.6rem;color:#666;background:#1a1a24;padding:1px 5px;border-radius:3px}
+.region-actions{display:flex;gap:3px}
+.region-actions button{background:none;border:none;color:#666;cursor:pointer;font-size:0.7rem;padding:1px 3px;border-radius:3px}
+.region-actions button:hover{color:#fff;background:#333}
+.output-section{border-top:1px solid #2a2a3a;padding:8px 12px;background:#12121a}
+.output-label{font-size:0.65rem;color:#666;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+.output-wrap{position:relative;background:#000;border-radius:6px;overflow:hidden;border:1px solid #333;aspect-ratio:16/9;cursor:default}
+.output-wrap canvas{width:100%;height:100%;display:block}
+.output-wrap.dragging{cursor:move}
+.output-wrap .hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#444;font-size:0.7rem;pointer-events:none}
+.export-row{display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap}
+.export-row label{font-size:0.65rem;color:#888}
+.export-row select{background:#1a1a24;border:1px solid #333;color:#ccc;font-size:0.7rem;border-radius:4px;padding:3px 6px}
+.export-row input[type="range"]{flex:1;accent-color:#7c3aed}
+.fps-val{font-size:0.7rem;color:#a78bfa;font-weight:600;width:30px;text-align:right}
+.progress-wrap{margin-top:4px;display:none}
+.progress-wrap .bar-bg{height:3px;background:#333;border-radius:2px;overflow:hidden}
+.progress-wrap .bar-fill{height:100%;background:#7c3aed;width:0%}
+.progress-wrap .status-text{font-size:0.6rem;color:#888;margin-top:2px}
+.edit-badge{font-size:0.55rem;background:#7c3aed;color:#fff;padding:2px 5px;border-radius:3px;margin-left:4px}
+.hint-overlay{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;text-align:center;z-index:1}
+.hint-overlay.hidden{display:none}
+.hint-overlay span{color:#555;font-size:0.8rem}
+#playbackRow.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+  <div class="title-row">
+    <h1>✂️ Shape Cropper</h1>
+    <button class="btn active" id="drawBtn">✏️ Draw Cutout</button>
+    <button class="btn" id="deleteModeBtn">🗑️ Delete Cutout</button>
+  </div>
+  <div class="tools">
+    <span style="font-size:0.65rem;color:#666">Mode:</span>
+    <button class="btn" id="selectBtn">🖱️ Move Regions</button>
+    <button class="btn danger" id="clearShapesBtn">Clear All</button>
+    <button class="btn upload-btn" id="addMediaBtn">+ Add Media</button>
+    <input type="file" id="fileInput" accept="video/*,image/*" multiple>
+  </div>
+</header>
+
+<div class="main-grid">
+  <div class="source-panel">
+    <div class="video-tabs" id="videoTabs"></div>
+    <div class="source-area" id="sourceArea">
+      <canvas id="shapeCanvas"></canvas>
+      <canvas id="drawCanvas"></canvas>
+      <div class="hint-overlay" id="uploadHint"><span>📁 Add a video or image to start</span></div>
+    </div>
+    <div id="playbackRow" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-top:1px solid #222" class="hidden">
+      <button class="btn" id="playBtn">▶ Play</button>
+      <input type="range" id="seekBar" value="0" step="0.01" style="flex:1;accent-color:#7c3aed;height:3px">
+      <span id="timeDisplay" style="font-size:0.65rem;color:#888;width:85px;text-align:right">0:00 / 0:00</span>
+    </div>
+  </div>
+
+  <div class="controls-panel">
+    <div class="panel-header">📐 Regions <span id="editBadge" class="edit-badge hidden">Editing</span></div>
+    <div class="regions-list" id="regionsList"><div style="color:#444;font-size:0.7rem;text-align:center;padding:20px">Draw lassos on the video</div></div>
+    <div class="output-section">
+      <div class="output-label">Output Canvas — click & drag regions below</div>
+      <div class="output-wrap" id="outputWrap">
+        <canvas id="outputCanvas" width="1600" height="900"></canvas>
+        <div class="hint" id="outputHint">Add regions to see composited output</div>
+      </div>
+      <div id="scaleControl" style="display:none;padding:4px 0;align-items:center;gap:6px">
+        <label style="font-size:0.65rem;color:#888">Scale</label>
+        <input type="range" id="scaleSlider" min="0.1" max="3" step="0.05" value="1" style="flex:1;accent-color:#7c3aed">
+        <span class="fps-val" id="scaleVal" style="width:35px">1.0</span>
+      </div>
+      <div id="rotateControl" style="display:none;padding:4px 0;align-items:center;gap:6px">
+        <label style="font-size:0.65rem;color:#888">Rotate</label>
+        <input type="range" id="rotateSlider" min="0" max="360" step="1" value="0" style="flex:1;accent-color:#7c3aed">
+        <span class="fps-val" id="rotateVal" style="width:35px">0°</span>
+      </div>
+      <div class="export-row">
+        <label>Res</label>
+        <select id="resSelect">
+          <option value="1600">1600×900</option>
+          <option value="1280">1280×720</option>
+          <option value="960">960×540</option>
+          <option value="640">640×360</option>
+        </select>
+        <label>Quality</label>
+        <select id="qualitySelect">
+          <option value="2000000">Discord (2 Mbps)</option>
+          <option value="5000000" selected>Medium (5 Mbps)</option>
+          <option value="20000000">High (20 Mbps)</option>
+        </select>
+        <label>FPS</label>
+        <input type="range" id="fpsSlider" min="5" max="60" value="24">
+        <span class="fps-val" id="fpsVal">24</span>
+        <button class="btn success" id="exportBtn">🎬 Export WebM</button>
+      </div>
+      <div class="progress-wrap" id="progressWrap">
+        <div class="bar-bg"><div class="bar-fill" id="progressBar"></div></div>
+        <div class="status-text" id="statusText"></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+// ── DOM refs ──
+const $=(s)=>document.getElementById(s);
+const sourceArea=$('sourceArea');
+const shapeCanvas=$('shapeCanvas'), shapeCtx=shapeCanvas.getContext('2d');
+const drawCanvas=$('drawCanvas'), drawCtx=drawCanvas.getContext('2d');
+const outputCanvas=$('outputCanvas'), outputCtx=outputCanvas.getContext('2d');
+const outputWrap=$('outputWrap'), outputHint=$('outputHint');
+const uploadHint=$('uploadHint');
+const regionsList=$('regionsList'), editBadge=$('editBadge');
+const videoTabs=$('videoTabs'), playbackRow=$('playbackRow');
+
+// ── State ──
+let medias=[], activeId=null;
+let regions=[], currentDrawing=[];
+let mode='draw', selectedRegion=null, editRegion=null;
+let dragMode=null, dragRegion=null, dragPointIdx=-1;
+let dragStart={x:0,y:0}, dragOrigOutX=0, dragOrigOutY=0, dragOrigPctX=0, dragOrigPctY=0;
+let isExporting=false, colorIdx=0;
+const COLORS=['#ef4444','#3b82f6','#22c55e','#f59e0b','#ec4899','#06b6d4','#a855f7','#f97316'];
+
+// ── Mode buttons ──
+$('drawBtn').addEventListener('click',()=>setMode('draw'));
+$('deleteModeBtn').addEventListener('click',()=>setMode('delete'));
+$('selectBtn').addEventListener('click',()=>setMode('select'));
+$('clearShapesBtn').addEventListener('click',()=>{
+  if(regions.length&&confirm('Delete all regions?')){regions=[];selectedRegion=null;editRegion=null;updateRegionsList();redrawAll();}
+});
+
+function setMode(m){
+  mode=m;editRegion=null;editBadge.classList.add('hidden');currentDrawing=[];
+  ['drawBtn','deleteModeBtn','selectBtn'].forEach(id=>$(id).classList.remove('active'));
+  if(m==='select') $('selectBtn').classList.add('active');
+  else if(m==='delete') $('deleteModeBtn').classList.add('active');
+  else $('drawBtn').classList.add('active');
+  sourceArea.style.cursor=m==='draw'?'crosshair':m==='delete'?'pointer':'default';
+  outputWrap.style.cursor=m==='select'?'default':'default';
+  redrawAll();
+}
+
+// ── Media management ──
+$('addMediaBtn').addEventListener('click',()=>$('fileInput').click());
+$('fileInput').addEventListener('change',e=>{
+  Array.from(e.target.files).forEach(f=>addMedia(f));
+  $('fileInput').value='';
+});
+
+function addMedia(file){
+  const id=Date.now()+Math.random(), isImg=file.type.startsWith('image/');
+  const el=isImg?document.createElement('img'):document.createElement('video');
+  if(!isImg){el.crossOrigin='anonymous';el.playsInline=true;el.muted=false;}
+  el.src=URL.createObjectURL(file);el.style.display='none';
+  sourceArea.appendChild(el);
+  const onReady=()=>{
+    if(!activeId)activateMedia(id);
+    refreshTabs();
+    if(medias.length===1){uploadHint.classList.add('hidden');resizeCanvases();}
+  };
+  if(isImg)el.onload=onReady;else el.onloadedmetadata=onReady;
+  if(!isImg){
+    el.addEventListener('timeupdate',()=>{
+      if(medias.find(m=>m.id===activeId)?.el===el){$('seekBar').value=el.currentTime;updateTimeDisplay(el);}
+      renderOutput();
+    });
+    el.addEventListener('play',()=>$('playBtn').textContent='⏸ Pause');
+    el.addEventListener('pause',()=>$('playBtn').textContent='▶ Play');
+  }
+  medias.push({id,el,type:isImg?'image':'video',fileName:file.name});
+}
+
+function getActive(){return medias.find(m=>m.id===activeId)||null;}
+function getById(id){return medias.find(m=>m.id===id)||null;}
+function getWH(m){if(!m)return{w:0,h:0};if(m.type==='image')return{w:m.el.naturalWidth||0,h:m.el.naturalHeight||0};return{w:m.el.videoWidth||0,h:m.el.videoHeight||0};}
+
+function activateMedia(id){
+  activeId=id;medias.forEach(m=>m.el.style.display=m.id===id?'':'none');
+  const m=getActive();
+  if(m&&m.type==='video'){
+    $('seekBar').max=m.el.duration||0;$('seekBar').value=m.el.currentTime||0;
+    updateTimeDisplay(m.el);playbackRow.classList.remove('hidden');
+  }else{playbackRow.classList.add('hidden');}
+  redrawAll();
+}
+
+function removeMedia(id){
+  regions=regions.filter(r=>r.videoId!==id);
+  if(selectedRegion&&selectedRegion.videoId===id)selectedRegion=null;
+  if(editRegion&&editRegion.videoId===id)editRegion=null;
+  const m=medias.find(m=>m.id===id);
+  if(m){URL.revokeObjectURL(m.el.src);if(m.el.parentNode)m.el.parentNode.removeChild(m.el);}
+  medias=medias.filter(m=>m.id!==id);
+  activeId=medias.length?medias[0].id:null;
+  const am=getActive();
+  if(am&&am.type==='video'){playbackRow.classList.remove('hidden');$('seekBar').max=am.el.duration||0;$('seekBar').value=am.el.currentTime||0;}
+  else{playbackRow.classList.add('hidden');if(!am)uploadHint.classList.remove('hidden');}
+  refreshTabs();redrawAll();updateRegionsList();
+}
+
+function refreshTabs(){
+  videoTabs.innerHTML=medias.map(m=>'<div class="video-tab'+(m.id===activeId?' active':'')+'" data-id="'+m.id+'">'+(m.type==='image'?'🖼️ ':'')+m.fileName+'<span class="close" data-action="close">×</span></div>').join('');
+  videoTabs.querySelectorAll('.video-tab').forEach(tab=>{
+    tab.addEventListener('click',e=>{
+      const btn=e.target.closest?.('[data-action]')||(e.target.nodeType===3?e.target.parentElement?.closest?.('[data-action]'):null);
+      if(btn&&btn.dataset.action==='close'){removeMedia(+tab.dataset.id);return;}
+      activateMedia(+tab.dataset.id);
+    });
+  });
+}
+
+function updateTimeDisplay(v){
+  if(!v||!v.duration)return;
+  const m=Math.floor(v.currentTime/60),s=Math.floor(v.currentTime%60);
+  const tm=Math.floor(v.duration/60),ts=Math.floor(v.duration%60);
+  $('timeDisplay').textContent=m+':'+(''+s).padStart(2,'0')+' / '+tm+':'+(''+ts).padStart(2,'0');
+}
+
+$('playBtn').addEventListener('click',()=>{const m=getActive();if(m&&m.type==='video')m.el.paused?m.el.play():m.el.pause();});
+$('seekBar').addEventListener('input',()=>{const m=getActive();if(m&&m.type==='video')m.el.currentTime=$('seekBar').value;});
+
+function resizeCanvases(){
+  const r=sourceArea.getBoundingClientRect();
+  shapeCanvas.width=drawCanvas.width=r.width;shapeCanvas.height=drawCanvas.height=r.height;
+  redrawAll();
+}
+window.addEventListener('resize',resizeCanvases);
+
+// ── Source drawing ──
+drawCanvas.addEventListener('click',e=>{
+  const m=getActive();if(!m)return;
+  const rect=sourceArea.getBoundingClientRect();
+  const pct={x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height};
+
+  if(mode==='draw'){
+    if(currentDrawing.length>=3&&Math.hypot((pct.x-currentDrawing[0].x)*rect.width,(pct.y-currentDrawing[0].y)*rect.height)<15){
+      regions.push({id:Date.now(),points:[...currentDrawing],videoId:activeId,outX:0.05+Math.random()*0.3,outY:0.05+Math.random()*0.3,outScale:0.5,outAngle:0,name:'Region '+(regions.length+1),muted:false,color:COLORS[colorIdx++%COLORS.length]});
+      currentDrawing=[];selectedRegion=regions[regions.length-1];updateRegionsList();redrawAll();return;
+    }
+    currentDrawing.push(pct);redrawAll();
+  }
+  if(mode==='select'&&editRegion&&editRegion.videoId===activeId){
+    const hit=hitTestSourcePt(pct,editRegion.points,rect);
+    if(hit>=0){dragMode='point';dragRegion=editRegion;dragPointIdx=hit;dragStart={x:e.clientX,y:e.clientY};dragOrigPctX=editRegion.points[hit].x;dragOrigPctY=editRegion.points[hit].y;return;}
+    if(editRegion.points.length>=3&&hitClose(pct,editRegion.points[0],rect,12)){editRegion=null;editBadge.classList.add('hidden');updateRegionsList();redrawAll();return;}
+    editRegion.points.splice(findClosestEdge(pct,editRegion.points),0,{...pct});redrawAll();return;
+  }
+  if(mode==='delete'&&editRegion&&editRegion.videoId===activeId){
+    const hit=hitTestSourcePt(pct,editRegion.points,rect);
+    if(hit>=0&&editRegion.points.length>3){editRegion.points.splice(hit,1);redrawAll();}
+  }
+});
+
+// ── Output dragging ──
+outputWrap.addEventListener('mousedown',e=>{
+  if(mode!=='select'||regions.length===0)return;
+  const oR=outputCanvas.getBoundingClientRect();
+  const mx=(e.clientX-oR.left)/oR.width,my=(e.clientY-oR.top)/oR.height;
+  for(let i=regions.length-1;i>=0;i--){
+    const r=regions[i],m=getById(r.videoId);
+    if(!m||r.points.length<3)continue;
+    const wh=getWH(m);if(!wh.w||!wh.h)continue;
+    const sR=sourceArea.getBoundingClientRect();
+    const cr=getContain(wh,sR.width,sR.height);
+    const vp=r.points.map(p=>({x:((p.x*sR.width)-cr.x)/cr.w*wh.w,y:((p.y*sR.height)-cr.y)/cr.h*wh.h}));
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    vp.forEach(p=>{minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);maxX=Math.max(maxX,p.x);maxY=Math.max(maxY,p.y);});
+    const osw=maxX-minX,osh=maxY-minY;
+    const s=(r.outScale||1)*Math.min(oR.width/osw,oR.height/osh);
+    const rw=Math.max(osw*s/oR.width,0.05),rh=Math.max(osh*s/oR.height,0.03);
+    if(mx>=r.outX&&mx<=r.outX+rw&&my>=r.outY&&my<=r.outY+rh){
+      selectedRegion=r;dragMode='move';dragRegion=r;dragStart={x:e.clientX,y:e.clientY};dragOrigOutX=r.outX;dragOrigOutY=r.outY;
+      outputWrap.style.cursor='move';updateRegionsList();redrawAll();e.preventDefault();return;
+    }
+  }
+  selectedRegion=null;updateRegionsList();redrawAll();
+});
+
+document.addEventListener('mousemove',e=>{
+  if(!dragMode)return;
+  if(dragMode==='move'&&dragRegion){const oR=outputCanvas.getBoundingClientRect();dragRegion.outX=dragOrigOutX+(e.clientX-dragStart.x)/oR.width;dragRegion.outY=dragOrigOutY+(e.clientY-dragStart.y)/oR.height;redrawAll();}
+  if(dragMode==='point'&&dragRegion){const sR=sourceArea.getBoundingClientRect();dragRegion.points[dragPointIdx]={x:dragOrigPctX+(e.clientX-dragStart.x)/sR.width,y:dragOrigPctY+(e.clientY-dragStart.y)/sR.height};redrawAll();}
+});
+document.addEventListener('mouseup',()=>{if(dragMode){outputWrap.style.cursor='default';dragMode=null;dragRegion=null;dragPointIdx=-1;}});
+
+// ── Hit tests ──
+function hitTestSourcePt(pct,pts,rect){for(let i=0;i<pts.length;i++){if(Math.hypot((pct.x-pts[i].x)*rect.width,(pct.y-pts[i].y)*rect.height)<10)return i;}return -1;}
+function hitClose(pct,pt,rect,t){return Math.hypot((pct.x-pt.x)*rect.width,(pct.y-pt.y)*rect.height)<t;}
+function findClosestEdge(pct,pts){let b=0,bd=Infinity;for(let i=0;i<pts.length;i++){const j=(i+1)%pts.length,a=pts[i],bp=pts[j],dx=bp.x-a.x,dy=bp.y-a.y;const t=dx||dy?Math.max(0,Math.min(1,((pct.x-a.x)*dx+(pct.y-a.y)*dy)/(dx*dx+dy*dy))):0;const d=Math.hypot(pct.x-(a.x+t*dx),pct.y-(a.y+t*dy));if(d<bd){bd=d;b=j;}}return b;}
+
+// ── Regions list ──
+function updateRegionsList(){
+  outputHint.style.display=regions.length===0?'block':'none';
+  regionsList.innerHTML=regions.length===0?'<div style="color:#444;font-size:0.7rem;text-align:center;padding:20px">Draw lassos on the video</div>'
+    :regions.map((r,i)=>{
+      const m=medias.find(v=>v.id===r.videoId);
+      return '<div class="region-item'+(r===selectedRegion?' selected':'')+'" data-id="'+r.id+'">'
+        +'<div class="region-color" style="background:'+r.color+'"></div>'
+        +'<div class="region-name" data-action="rename">'+(r.name||'Region '+(i+1))+'</div>'
+        +'<div class="region-src">'+(m?m.fileName:'?')+'</div>'
+        +'<div class="region-actions">'
+        +'<button data-action="mute" title="'+(r.muted?'Unmute':'Mute')+'">'+(r.muted?'🔇':'🔊')+'</button>'
+        +'<button data-action="up" title="Move up">▲</button>'
+        +'<button data-action="down" title="Move down">▼</button>'
+        +'<button data-action="edit">✏️</button>'
+        +'<button data-action="dup">📋</button>'
+        +'<button data-action="del">🗑️</button>'
+        +'</div></div>';
+    }).join('');
+  const sc=$('scaleControl');
+  if(selectedRegion){
+    sc.style.display='flex';$('scaleSlider').value=selectedRegion.outScale||1;$('scaleVal').textContent=(selectedRegion.outScale||1).toFixed(2);
+    const rc=$('rotateControl');rc.style.display='flex';
+    const deg=Math.round((selectedRegion.outAngle||0)*180/Math.PI);$('rotateSlider').value=deg;$('rotateVal').textContent=deg+'°';
+  }else{sc.style.display='none';$('rotateControl').style.display='none';}
+  regionsList.querySelectorAll('.region-item').forEach(el=>{
+    const id=+el.dataset.id,r=regions.find(r=>r.id===id);
+    el.addEventListener('click',e=>{
+      const t=e.target.nodeType===3?e.target.parentElement:e.target;
+      const a=(t?.closest?.('[data-action]')||{}).dataset?.action;
+      if(a==='rename'){
+        const nm=t.closest('[data-action="rename"]'),on=nm.textContent;
+        const inp=document.createElement('input');inp.value=on;inp.style.cssText='background:#2d1f4e;border:1px solid #7c3aed;color:#fff;font-size:0.75rem;padding:2px 4px;border-radius:3px;width:100px';
+        inp.addEventListener('blur',()=>{r.name=inp.value||on;updateRegionsList();});
+        inp.addEventListener('keydown',ev=>{if(ev.key==='Enter')inp.blur();});
+        nm.textContent='';nm.appendChild(inp);inp.focus();inp.select();return;
+      }
+      if(a==='mute'){r.muted=!r.muted;updateRegionsList();return;}
+      if(a==='up'){const idx=regions.indexOf(r);if(idx>0){[regions[idx-1],regions[idx]]=[regions[idx],regions[idx-1]];updateRegionsList();redrawAll();}return;}
+      if(a==='down'){const idx=regions.indexOf(r);if(idx<regions.length-1){[regions[idx],regions[idx+1]]=[regions[idx+1],regions[idx]];updateRegionsList();redrawAll();}return;}
+      if(a==='edit'){activateMedia(r.videoId);editRegion=r;selectedRegion=r;setMode('select');editBadge.classList.remove('hidden');updateRegionsList();redrawAll();}
+      else if(a==='dup'){regions.push({...r,id:Date.now(),name:r.name+' copy',outX:r.outX+0.05,outY:r.outY+0.05,points:r.points.map(p=>({...p}))});updateRegionsList();redrawAll();}
+      else if(a==='del'){regions=regions.filter(rr=>rr!==r);if(selectedRegion===r)selectedRegion=null;if(editRegion===r){editRegion=null;editBadge.classList.add('hidden');}updateRegionsList();redrawAll();}
+      else{selectedRegion=r;activateMedia(r.videoId);updateRegionsList();redrawAll();}
+    });
+  });
+}
+
+// ── Rendering ──
+function redrawAll(){
+  drawCtx.clearRect(0,0,drawCanvas.width,drawCanvas.height);shapeCtx.clearRect(0,0,shapeCanvas.width,shapeCanvas.height);
+  const r=sourceArea.getBoundingClientRect(),w=r.width,h=r.height;
+  regions.forEach(rg=>{if(rg.videoId===activeId&&rg!==editRegion)drawShapeOn(shapeCtx,rg,w,h);});
+  if(currentDrawing.length>0)drawPointsOn(drawCtx,currentDrawing,COLORS[colorIdx%COLORS.length],w,h,false);
+  if(editRegion&&editRegion.videoId===activeId){drawPointsOn(drawCtx,editRegion.points,editRegion.color,w,h,true);drawShapeOn(shapeCtx,editRegion,w,h);}
+  renderOutput();
+}
+function drawShapeOn(ctx,rg,cW,cH){
+  const pts=rg.points;if(pts.length<3)return;
+  ctx.save();ctx.beginPath();ctx.moveTo(pts[0].x*cW,pts[0].y*cH);
+  for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x*cW,pts[i].y*cH);ctx.closePath();
+  ctx.fillStyle=rg.color+'33';ctx.fill();ctx.strokeStyle=rg.color;ctx.lineWidth=2;ctx.setLineDash([6,3]);ctx.stroke();ctx.setLineDash([]);ctx.restore();
+}
+function drawPointsOn(ctx,pts,color,cW,cH,showEdges){
+  if(pts.length===0)return;ctx.save();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.beginPath();
+  ctx.moveTo(pts[0].x*cW,pts[0].y*cH);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x*cW,pts[i].y*cH);
+  if(showEdges&&pts.length>=3)ctx.closePath();ctx.stroke();ctx.setLineDash([]);
+  pts.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x*cW,p.y*cH,5,0,Math.PI*2);ctx.fillStyle=i===0?'#4ade80':color;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();});
+  ctx.restore();
+}
+function getContain(wh,aw,ah){
+  const vW=wh.w,vH=wh.h;if(!vW||!vH)return{x:0,y:0,w:aw,h:ah};
+  const vr=vW/vH,ar=aw/ah;let dw,dh,dx,dy;
+  if(vr>ar){dw=aw;dh=aw/vr;dx=0;dy=(ah-dh)/2;}else{dh=ah;dw=ah*vr;dy=0;dx=(aw-dw)/2;}
+  return{x:dx,y:dy,w:dw,h:dh};
+}
+function renderOutput(){
+  const oW=outputCanvas.width,oH=outputCanvas.height;
+  outputCtx.fillStyle='#000';outputCtx.fillRect(0,0,oW,oH);
+  const sR=sourceArea.getBoundingClientRect(),sW=sR.width,sH=sR.height;
+  regions.forEach(r=>{
+    const m=getById(r.videoId);if(!m||r.points.length<3)return;
+    const wh=getWH(m);if(!wh.w||!wh.h)return;
+    const cr=getContain(wh,sW,sH);
+    const vpts=r.points.map(p=>({x:((p.x*sW)-cr.x)/cr.w*wh.w,y:((p.y*sH)-cr.y)/cr.h*wh.h}));
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    vpts.forEach(p=>{minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);maxX=Math.max(maxX,p.x);maxY=Math.max(maxY,p.y);});
+    const osW=Math.ceil(maxX-minX),osH=Math.ceil(maxY-minY);
+    if(osW<1||osH<1)return;
+    const off=document.createElement('canvas');off.width=osW;off.height=osH;const osCtx=off.getContext('2d');
+    osCtx.save();osCtx.beginPath();osCtx.moveTo(vpts[0].x-minX,vpts[0].y-minY);
+    for(let i=1;i<vpts.length;i++)osCtx.lineTo(vpts[i].x-minX,vpts[i].y-minY);osCtx.closePath();osCtx.clip();
+    osCtx.drawImage(m.el,-minX,-minY,wh.w,wh.h);osCtx.restore();
+    const fs=Math.min(oW/osW,oH/osH),s=(r.outScale||1)*fs,dw=osW*s,dh=osH*s,cx=r.outX*oW+dw/2,cy=r.outY*oH+dh/2;
+    outputCtx.save();outputCtx.translate(cx,cy);outputCtx.rotate(r.outAngle||0);outputCtx.drawImage(off,-dw/2,-dh/2,dw,dh);outputCtx.restore();
+  });
+  if(!isExporting&&selectedRegion&&regions.includes(selectedRegion)){
+    const r=selectedRegion,m=getById(r.videoId);if(m&&r.points.length>=3){
+      const wh=getWH(m);if(!wh.w||!wh.h)return;
+      const cr2=getContain(wh,sW,sH);
+      const vpts2=r.points.map(p=>({x:((p.x*sW)-cr2.x)/cr2.w*wh.w,y:((p.y*sH)-cr2.y)/cr2.h*wh.h}));
+      let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+      vpts2.forEach(p=>{minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);maxX=Math.max(maxX,p.x);maxY=Math.max(maxY,p.y);});
+      const s=(r.outScale||1)*Math.min(oW/(maxX-minX),oH/(maxY-minY));
+      const x=r.outX*oW,y=r.outY*oH,w=Math.max((maxX-minX)*s,10),h=Math.max((maxY-minY)*s,10);
+      outputCtx.save();outputCtx.translate(x+w/2,y+h/2);outputCtx.rotate(r.outAngle||0);
+      outputCtx.strokeStyle='#fff';outputCtx.lineWidth=2;outputCtx.setLineDash([5,3]);outputCtx.strokeRect(-w/2,-h/2,w,h);outputCtx.setLineDash([]);
+      outputCtx.restore();
+    }
+  }
+}
+
+// ── Sliders ──
+$('rotateSlider').addEventListener('input',e=>{const v=parseInt(e.target.value);$('rotateVal').textContent=v+'°';if(selectedRegion){selectedRegion.outAngle=v*Math.PI/180;redrawAll();}});
+$('scaleSlider').addEventListener('input',e=>{const v=parseFloat(e.target.value);$('scaleVal').textContent=v.toFixed(2);if(selectedRegion){selectedRegion.outScale=v;redrawAll();}});
+$('fpsSlider').addEventListener('input',e=>{$('fpsVal').textContent=e.target.value;});
+
+// ── Export ──
+$('exportBtn').addEventListener('click',async()=>{
+  if(regions.length===0)return alert('Add at least one region first.');
+  const fps=parseInt($('fpsSlider').value),bitrate=parseInt($('qualitySelect').value);
+  const resW=parseInt($('resSelect').value),resH=resW*9/16;
+  const pw=$('progressWrap'),pb=$('progressBar'),st=$('statusText'),eb=$('exportBtn');
+  pw.style.display='block';pb.style.width='0%';eb.disabled=true;
+  const rids=new Set(regions.map(r=>r.videoId));
+  const allMids=medias.filter(m=>rids.has(m.id)),vidMids=allMids.filter(m=>m.type==='video');
+  let maxDur=5;vidMids.forEach(m=>{if(m.el.duration>maxDur)maxDur=m.el.duration;});
+  const oW=outputCanvas.width,oH=outputCanvas.height;
+  outputCanvas.width=resW;outputCanvas.height=resH;renderOutput();
+  const cs=outputCanvas.captureStream(fps),vt=cs.getVideoTracks()[0];
+  if(!vt){st.textContent='ERROR: no video track';eb.disabled=false;outputCanvas.width=oW;outputCanvas.height=oH;renderOutput();return;}
+  let combinedStream;
+  try{
+    const ac=new AudioContext(),dest=ac.createMediaStreamDestination();
+    const uv=medias.filter(v=>{const vr=regions.filter(r=>r.videoId===v.id);return vr.length>0&&!vr.every(r=>r.muted)&&v.type==='video';});
+    uv.forEach(vo=>{try{const src=ac.createMediaElementSource(vo.el),g=ac.createGain();g.gain.value=0.7/Math.max(uv.length,1);src.connect(g).connect(dest);}catch(e){}});
+    combinedStream=dest.stream.getAudioTracks().length?new MediaStream([vt,...dest.stream.getAudioTracks()]):cs;
+    st.textContent=dest.stream.getAudioTracks().length?'Rendering (video + audio)...':'Rendering (video only)...';
+  }catch(e){combinedStream=cs;st.textContent='Rendering (video only)...';}
+  const chunks=[];
+  let mime='video/webm;codecs=vp9';if(!MediaRecorder.isTypeSupported(mime)){mime='video/webm;codecs=vp8';if(!MediaRecorder.isTypeSupported(mime))mime='video/webm';}
+  const rec=new MediaRecorder(combinedStream,mime?{mimeType:mime,videoBitsPerSecond:bitrate}:{videoBitsPerSecond:bitrate});
+  rec.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data);};
+  rec.onstop=()=>{isExporting=false;
+    const blob=new Blob(chunks,{type:'video/webm'}),a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download='shape_crop_'+Date.now()+'.webm';a.click();
+    const mb=blob.size/1048576;st.textContent='Done! '+Math.round(blob.size/1024)+' KB ('+mb.toFixed(1)+' MB)'+(mb>8?' ⚠️ >8MB':' ✓ Discord-ready');
+    eb.disabled=false;outputCanvas.width=oW;outputCanvas.height=oH;renderOutput();
+    setTimeout(()=>{pw.style.display='none';pb.style.width='0%'},5000);
+  };
+  vidMids.forEach(v=>{v.el.muted=false;v.el.currentTime=0;v.el.playbackRate=1;});
+  await new Promise(r=>setTimeout(r,150));isExporting=true;rec.start(100);
+  vidMids.forEach(v=>v.el.play().catch(e=>{}));
+  const startTime=performance.now();
+  (function tick(){const elapsed=(performance.now()-startTime)/1000;
+    if(vidMids.every(v=>v.el.paused||v.el.ended||v.el.currentTime>=v.el.duration-0.05)||elapsed>=maxDur+2){vidMids.forEach(v=>v.el.pause());rec.stop();return;}
+    pb.style.width=Math.min(100,Math.round((elapsed/maxDur)*100))+'%';st.textContent='Rendering... '+Math.round(elapsed)+'s / '+Math.round(maxDur)+'s';
+    renderOutput();requestAnimationFrame(tick);
+  })();
+});
+
+function init(){refreshTabs();updateRegionsList();resizeCanvases();}
+init();
+</script>
+</body>
+</html>
